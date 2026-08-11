@@ -14,10 +14,11 @@ return new class extends Migration
         Schema::create('clauses', function (Blueprint $table) {
             $table->id();
             $table->foreignId('analysis_id')->constrained()->cascadeOnDelete();
-            $table->string('type');
-            $table->text('content');
-            $table->string('risk_level');
-            $table->text('explanation');
+            $table->string('type_clause');
+            $table->text('contenu_original');
+            $table->string('niveau_risque');
+            $table->text('explication');
+            $table->text('recommandation');
             $table->timestamps();
         });
     }

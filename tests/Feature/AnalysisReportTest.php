@@ -18,20 +18,18 @@ class AnalysisReportTest extends TestCase
         $analysis = Analysis::factory()->create([
             'contract_id' => $contract->id,
             'user_id' => $user->id,
-            'status' => 'done',
+            'status' => 'completed',
             'results' => [
-                'duree' => '12 mois',
-                'preavis' => '3 mois',
-                'penalites' => 'Aucune',
-                'conditions_resiliation' => 'Préavis écrit de 3 mois',
+                'resume_global' => 'Ce bail est globalement équilibré.',
+                'score_risque_global' => 40,
                 'clauses' => [],
             ],
         ]);
 
         Clause::factory()->highRisk()->create([
             'analysis_id' => $analysis->id,
-            'type' => 'Résiliation',
-            'content' => 'Clause de résiliation anticipée sans motif',
+            'type_clause' => 'Résiliation',
+            'contenu_original' => 'Clause de résiliation anticipée sans motif',
         ]);
 
         return $analysis;

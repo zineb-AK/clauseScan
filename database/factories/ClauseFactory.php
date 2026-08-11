@@ -14,34 +14,32 @@ class ClauseFactory extends Factory
     {
         return [
             'analysis_id' => Analysis::factory(),
-            'type' => fake()->word(),
-            'content' => fake()->sentence(),
-            'risk_level' => 'low',
-            'explanation' => fake()->sentence(),
+            'type_clause' => fake()->word(),
+            'contenu_original' => fake()->sentence(),
+            'explication' => fake()->sentence(),
+            'niveau_risque' => 'faible',
+            'recommandation' => fake()->sentence(),
         ];
     }
 
     public function lowRisk(): static
     {
         return $this->state(fn (array $attrs) => [
-            'risk_level' => 'low',
-            'explanation' => fake()->sentence(),
+            'niveau_risque' => 'faible',
         ]);
     }
 
     public function mediumRisk(): static
     {
         return $this->state(fn (array $attrs) => [
-            'risk_level' => 'medium',
-            'explanation' => fake()->sentence(),
+            'niveau_risque' => 'moyen',
         ]);
     }
 
     public function highRisk(): static
     {
         return $this->state(fn (array $attrs) => [
-            'risk_level' => 'high',
-            'explanation' => fake()->sentence(),
+            'niveau_risque' => 'élevé',
         ]);
     }
 }

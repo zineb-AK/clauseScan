@@ -52,7 +52,7 @@
                 <div class="flex shrink-0 flex-wrap items-center gap-2">
                     @php
                         $inProgress = $analyses->contains(fn ($analysis) => in_array($analysis->status, ['pending', 'processing']));
-                        $latestDone = $analyses->first(fn ($analysis) => $analysis->status === 'done');
+                        $latestDone = $analyses->first(fn ($analysis) => $analysis->status === 'completed');
                     @endphp
 
                     <form method="POST" action="{{ route('contracts.analyze', $contract) }}">

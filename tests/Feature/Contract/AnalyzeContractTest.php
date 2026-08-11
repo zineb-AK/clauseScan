@@ -100,7 +100,7 @@ class AnalyzeContractTest extends TestCase
         Analysis::create([
             'contract_id' => $contract->id,
             'user_id' => $user->id,
-            'status' => 'done',
+            'status' => 'completed',
         ]);
 
         $response = $this->actingAs($user)

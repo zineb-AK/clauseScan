@@ -15,9 +15,11 @@ Route::get('/user', function (Request $request) {
 })->middleware('auth:sanctum');
 
 Route::middleware('auth:sanctum')->group(function () {
-    Route::apiResource('contracts', ContractController::class)->only(['index', 'store', 'destroy']);
-    Route::post('contracts/{contract}/analyze', [ContractController::class, 'analyze']);
-    Route::get('analyses', [AnalysisController::class, 'index']);
-    Route::get('analyses/{analysis}', [AnalysisController::class, 'show']);
-    Route::get('analyses/{analysis}/report', [AnalysisController::class, 'report']);
+    Route::apiResource('contracts', ContractController::class)
+        ->only(['index', 'store', 'destroy'])
+        ->names('api.contracts');
+    Route::post('contracts/{contract}/analyze', [ContractController::class, 'analyze'])->name('api.contracts.analyze');
+    Route::get('analyses', [AnalysisController::class, 'index'])->name('api.analyses.index');
+    Route::get('analyses/{analysis}', [AnalysisController::class, 'show'])->name('api.analyses.show');
+    Route::get('analyses/{analysis}/report', [AnalysisController::class, 'report'])->name('api.analyses.report');
 });

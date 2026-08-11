@@ -64,8 +64,8 @@
                             </p>
                         </div>
                         <span class="inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-semibold
-                            {{ $analysis->status === 'done' ? 'bg-emerald-100 text-emerald-700' : ($analysis->status === 'failed' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700') }}">
-                            {{ $analysis->status === 'done' ? 'Terminée' : ($analysis->status === 'failed' ? 'Échec' : ($analysis->status === 'processing' ? 'En cours' : 'En attente')) }}
+                            {{ $analysis->status === 'completed' ? 'bg-emerald-100 text-emerald-700' : ($analysis->status === 'failed' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700') }}">
+                            {{ $analysis->status === 'completed' ? 'Terminée' : ($analysis->status === 'failed' ? 'Échec' : ($analysis->status === 'processing' ? 'En cours' : 'En attente')) }}
                         </span>
                     </li>
                 @endforeach

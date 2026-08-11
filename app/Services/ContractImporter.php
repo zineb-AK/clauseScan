@@ -12,11 +12,11 @@ class ContractImporter
 {
     public function import(StoreContractRequest $request): Contract
     {
-        if ($request->has('content')) {
-            return $this->fromText($request);
+        if ($request->hasFile('contract')) {
+            return $this->fromPdf($request);
         }
 
-        return $this->fromPdf($request);
+        return $this->fromText($request);
     }
 
     private function fromText(StoreContractRequest $request): Contract

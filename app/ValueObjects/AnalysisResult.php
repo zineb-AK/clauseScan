@@ -6,20 +6,16 @@ class AnalysisResult
 {
     /** @param ClauseItem[] $clauses */
     public function __construct(
-        public readonly string $duree,
-        public readonly string $preavis,
-        public readonly string $penalites,
-        public readonly string $conditions_resiliation,
+        public readonly string $resume_global,
+        public readonly int $score_risque_global,
         public readonly array $clauses,
     ) {}
 
     public static function fromArray(array $data): self
     {
         return new self(
-            duree: $data['duree'],
-            preavis: $data['preavis'],
-            penalites: $data['penalites'],
-            conditions_resiliation: $data['conditions_resiliation'],
+            resume_global: $data['resume_global'],
+            score_risque_global: $data['score_risque_global'],
             clauses: array_map(fn (array $clause) => ClauseItem::fromArray($clause), $data['clauses']),
         );
     }
@@ -27,10 +23,8 @@ class AnalysisResult
     public function toArray(): array
     {
         return [
-            'duree' => $this->duree,
-            'preavis' => $this->preavis,
-            'penalites' => $this->penalites,
-            'conditions_resiliation' => $this->conditions_resiliation,
+            'resume_global' => $this->resume_global,
+            'score_risque_global' => $this->score_risque_global,
             'clauses' => array_map(fn (ClauseItem $clause) => $clause->toArray(), $this->clauses),
         ];
     }

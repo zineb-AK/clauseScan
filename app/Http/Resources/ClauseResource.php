@@ -11,10 +11,11 @@ class ClauseResource extends JsonResource
     {
         return [
             'id' => $this->id,
-            'type' => $this->type,
-            'content' => $this->content,
-            'risk_level' => $this->risk_level,
-            'explanation' => $this->explanation,
+            'type_clause' => $this->type_clause,
+            'contenu_original' => $this->contenu_original,
+            'explication' => $this->explication,
+            'niveau_risque' => $this->niveau_risque,
+            'recommandation' => $this->recommandation,
         ];
     }
 }

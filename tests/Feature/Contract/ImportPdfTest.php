@@ -36,6 +36,18 @@ class ImportPdfTest extends TestCase
             ->assertJsonPath('data.status', 'pending');
     }
 
+    public function test_user_can_import_pdf_with_empty_content_field(): void
+    {
+        $user = User::factory()->create();
+        $pdf = $this->createTestPdf();
+
+        $response = $this->actingAs($user)
+            ->postJson('/api/contracts', ['contract' => $pdf, 'content' => '']);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.source_type', 'pdf');
+    }
+
     public function test_import_fails_when_unauthenticated(): void
     {
         $pdf = UploadedFile::fake()->create('contract.pdf', 1024);

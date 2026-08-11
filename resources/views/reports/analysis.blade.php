@@ -92,23 +92,12 @@
     </div>
 
     <div class="section">
-        <h2>Résumé des clauses extraites</h2>
+        <h2>Résumé de l'analyse</h2>
+        <p>{{ $analysis->results->resume_global }}</p>
         <table class="summary-table">
             <tr>
-                <td>Durée du contrat</td>
-                <td>{{ $analysis->results->duree }}</td>
-            </tr>
-            <tr>
-                <td>Préavis</td>
-                <td>{{ $analysis->results->preavis }}</td>
-            </tr>
-            <tr>
-                <td>Pénalités</td>
-                <td>{{ $analysis->results->penalites }}</td>
-            </tr>
-            <tr>
-                <td>Conditions de résiliation</td>
-                <td>{{ $analysis->results->conditions_resiliation }}</td>
+                <td>Score de risque global</td>
+                <td>{{ $analysis->results->score_risque_global }} / 100</td>
             </tr>
         </table>
     </div>
@@ -123,23 +112,25 @@
                     <th>Contenu</th>
                     <th>Niveau</th>
                     <th>Explication</th>
+                    <th>Recommandation</th>
                 </tr>
             </thead>
             <tbody>
                 @foreach($analysis->clauses as $clause)
                 <tr>
-                    <td>{{ $clause->type }}</td>
-                    <td>{{ $clause->content }}</td>
+                    <td>{{ $clause->type_clause }}</td>
+                    <td>{{ $clause->contenu_original }}</td>
                     <td>
-                        @if($clause->risk_level === 'high')
+                        @if($clause->niveau_risque === 'élevé')
                             <span class="risk-high">Élevé</span>
-                        @elseif($clause->risk_level === 'medium')
+                        @elseif($clause->niveau_risque === 'moyen')
                             <span class="risk-medium">Moyen</span>
                         @else
                             <span class="risk-low">Faible</span>
                         @endif
                     </td>
-                    <td>{{ $clause->explanation }}</td>
+                    <td>{{ $clause->explication }}</td>
+                    <td>{{ $clause->recommandation }}</td>
                 </tr>
                 @endforeach
             </tbody>

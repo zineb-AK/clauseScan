@@ -137,18 +137,17 @@ class ContractWebTest extends TestCase
         $analysis = Analysis::create([
             'contract_id' => $contract->id,
             'user_id' => $user->id,
-            'status' => 'done',
+            'status' => 'completed',
             'results' => AnalysisResult::fromArray([
-                'duree' => '12 mois',
-                'preavis' => '3 mois',
-                'penalites' => '10 %',
-                'conditions_resiliation' => 'Le bailleur peut résilier après 6 mois.',
+                'resume_global' => 'Ce bail est globalement équilibré.',
+                'score_risque_global' => 70,
                 'clauses' => [
                     [
-                        'type' => 'clause_resiliation',
-                        'contenu' => 'Résiliation unilatérale au bout de 6 mois.',
-                        'risk_level' => 'high',
-                        'explanation' => 'Cette clause permet au bailleur de résilier rapidement.',
+                        'type_clause' => 'clause_resiliation',
+                        'contenu_original' => 'Résiliation unilatérale au bout de 6 mois.',
+                        'explication' => 'Cette clause permet au bailleur de résilier rapidement.',
+                        'niveau_risque' => 'élevé',
+                        'recommandation' => 'Négocier un préavis de résiliation.',
                     ],
                 ],
             ]),
@@ -156,17 +155,18 @@ class ContractWebTest extends TestCase
 
         Clause::create([
             'analysis_id' => $analysis->id,
-            'type' => 'clause_resiliation',
-            'content' => 'Résiliation unilatérale au bout de 6 mois.',
-            'risk_level' => 'high',
-            'explanation' => 'Cette clause permet au bailleur de résilier rapidement.',
+            'type_clause' => 'clause_resiliation',
+            'contenu_original' => 'Résiliation unilatérale au bout de 6 mois.',
+            'explication' => 'Cette clause permet au bailleur de résilier rapidement.',
+            'niveau_risque' => 'élevé',
+            'recommandation' => 'Négocier un préavis de résiliation.',
         ]);
 
         $this->actingAs($user)
             ->get("/analyses/{$analysis->id}")
             ->assertStatus(200)
-            ->assertSee('12 mois')
-            ->assertSee('3 mois')
+            ->assertSee('Ce bail est globalement équilibré')
+            ->assertSee('70')
             ->assertSee('Risque élevé')
             ->assertSee('Télécharger le rapport PDF');
     }

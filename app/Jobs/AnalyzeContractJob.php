@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Ai\Agents\ContractAnalyzer;
 use App\Models\Analysis;
 use App\Models\Clause;
 use App\ValueObjects\AnalysisResult;
@@ -9,7 +10,6 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class AnalyzeContractJob implements ShouldQueue
@@ -31,103 +31,29 @@ class AnalyzeContractJob implements ShouldQueue
                 throw new \RuntimeException('Le contrat ne contient pas de texte à analyser.');
             }
 
-            $jsonSchema = [
-                'type' => 'object',
-                'properties' => [
-                    'duree' => ['type' => 'string'],
-                    'preavis' => ['type' => 'string'],
-                    'penalites' => ['type' => 'string'],
-                    'conditions_resiliation' => ['type' => 'string'],
-                    'clauses' => [
-                        'type' => 'array',
-                        'items' => [
-                            'type' => 'object',
-                            'properties' => [
-                                'type' => ['type' => 'string'],
-                                'contenu' => ['type' => 'string'],
-                                'risk_level' => [
-                                    'type' => 'string',
-                                    'enum' => ['low', 'medium', 'high'],
-                                ],
-                                'explanation' => ['type' => 'string'],
-                            ],
-                            'required' => ['type', 'contenu', 'risk_level', 'explanation'],
-                            'additionalProperties' => false,
-                        ],
-                    ],
-                ],
-                'required' => ['duree', 'preavis', 'penalites', 'conditions_resiliation', 'clauses'],
-                'additionalProperties' => false,
-            ];
+            $response = (new ContractAnalyzer)->prompt($contract->raw_text);
+            $data = $response->toArray();
 
-            $response = Http::withToken(config('ai.api_key'))
-                ->timeout(config('ai.timeout'))
-                ->post(config('ai.endpoint'), [
-                    'model' => config('ai.model'),
-                    'messages' => [
-                        [
-                            'role' => 'system',
-                            'content' => 'Tu es un assistant juridique spécialisé dans l\'analyse de contrats. '
-                                .'Extrais les informations demandées du contrat fourni. '
-                                .'Pour chaque clause que tu extrais, évalue son niveau de risque (low = standard, medium = attention nécessaire, high = abusive ou dangereuse) '
-                                .'et fournis une explication en langage simple compréhensible par un non-juriste. '
-                                .'Réponds UNIQUEMENT avec le JSON structuré demandé, en français, sans commentaire supplémentaire.',
-                        ],
-                        [
-                            'role' => 'user',
-                            'content' => "Analyse le contrat suivant et extrais les clauses principales :\n\n{$contract->raw_text}",
-                        ],
-                    ],
-                    'response_format' => [
-                        'type' => 'json_schema',
-                        'json_schema' => [
-                            'name' => 'contract_analysis',
-                            'strict' => true,
-                            'schema' => $jsonSchema,
-                        ],
-                    ],
-                ]);
+            $result = AnalysisResult::fromArray($data);
 
-            if ($response->failed()) {
-                throw new \RuntimeException(
-                    "OpenRouter a retourné un statut {$response->status()}: {$response->body()}"
-                );
-            }
-
-            $body = $response->json();
-
-            if ($body === null || ! isset($body['choices'][0]['message']['content'])) {
-                throw new \RuntimeException('Réponse IA invalide : structure inattendue.');
-            }
-
-            $content = $body['choices'][0]['message']['content'];
-            $decoded = json_decode($content, true);
-
-            if (! is_array($decoded)) {
-                throw new \RuntimeException('Réponse IA invalide : le JSON renvoyé est mal formé.');
-            }
-
-            $this->validateResponse($decoded);
-
-            $result = AnalysisResult::fromArray($decoded);
-
-            DB::transaction(function () use ($decoded, $result) {
+            DB::transaction(function () use ($data, $result) {
                 $clauseData = array_map(fn (array $clause) => [
                     'analysis_id' => $this->analysis->id,
-                    'type' => $clause['type'],
-                    'content' => $clause['contenu'],
-                    'risk_level' => $clause['risk_level'],
-                    'explanation' => $clause['explanation'],
+                    'type_clause' => $clause['type_clause'],
+                    'contenu_original' => $clause['contenu_original'],
+                    'explication' => $clause['explication'],
+                    'niveau_risque' => $clause['niveau_risque'],
+                    'recommandation' => $clause['recommandation'],
                     'created_at' => now(),
                     'updated_at' => now(),
-                ], $decoded['clauses']);
+                ], $data['clauses']);
 
                 if (! empty($clauseData)) {
                     Clause::insert($clauseData);
                 }
 
                 $this->analysis->update([
-                    'status' => 'done',
+                    'status' => 'completed',
                     'results' => $result,
                 ]);
             });
@@ -138,29 +64,6 @@ class AnalyzeContractJob implements ShouldQueue
             ]);
 
             $this->analysis->update(['status' => 'failed']);
-        }
-    }
-
-    private function validateResponse(array $data): void
-    {
-        $required = ['duree', 'preavis', 'penalites', 'conditions_resiliation', 'clauses'];
-
-        foreach ($required as $field) {
-            if (! array_key_exists($field, $data)) {
-                throw new \RuntimeException("Champ requis manquant dans la réponse IA : {$field}.");
-            }
-        }
-
-        if (! is_array($data['clauses'])) {
-            throw new \RuntimeException('Le champ "clauses" doit être un tableau.');
-        }
-
-        foreach ($data['clauses'] as $index => $clause) {
-            if (! isset($clause['type'], $clause['contenu'], $clause['risk_level'], $clause['explanation'])) {
-                throw new \RuntimeException(
-                    "Clause #{$index} invalide : les champs 'type', 'contenu', 'risk_level' et 'explanation' sont requis."
-                );
-            }
         }
     }
 }

@@ -14,10 +14,11 @@ class Clause extends Model
 
     protected $fillable = [
         'analysis_id',
-        'type',
-        'content',
-        'risk_level',
-        'explanation',
+        'type_clause',
+        'contenu_original',
+        'explication',
+        'niveau_risque',
+        'recommandation',
     ];
 
     public function analysis(): BelongsTo

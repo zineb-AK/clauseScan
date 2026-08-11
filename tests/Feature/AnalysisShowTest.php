@@ -18,7 +18,7 @@ class AnalysisShowTest extends TestCase
         $analysis = Analysis::factory()->create([
             'contract_id' => $contract->id,
             'user_id' => $user->id,
-            'status' => 'done',
+            'status' => 'completed',
         ]);
 
         Clause::factory()->count(2)->create([
@@ -35,11 +35,11 @@ class AnalysisShowTest extends TestCase
                 'status',
                 'results',
                 'clauses' => [
-                    '*' => ['id', 'type', 'content', 'risk_level', 'explanation'],
+                    '*' => ['id', 'type_clause', 'contenu_original', 'explication', 'niveau_risque', 'recommandation'],
                 ],
             ],
         ]);
-        $response->assertJsonPath('data.status', 'done');
+        $response->assertJsonPath('data.status', 'completed');
     }
 
     public function test_pending_analysis_returns_status_only(): void
@@ -88,7 +88,7 @@ class AnalysisShowTest extends TestCase
         $analysis = Analysis::factory()->create([
             'contract_id' => $contract->id,
             'user_id' => $otherUser->id,
-            'status' => 'done',
+            'status' => 'completed',
         ]);
 
         $response = $this->actingAs($user)
@@ -114,7 +114,7 @@ class AnalysisShowTest extends TestCase
         $analysis = Analysis::factory()->create([
             'contract_id' => $contract->id,
             'user_id' => $user->id,
-            'status' => 'done',
+            'status' => 'completed',
         ]);
 
         $response = $this->getJson("/api/analyses/{$analysis->id}");

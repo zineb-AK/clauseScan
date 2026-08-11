@@ -1,5 +1,6 @@
 <?php
 
+use App\Ai\Agents\ContractAnalyzer;
 use App\Jobs\AnalyzeContractJob;
 use App\Models\Analysis;
 use App\Models\Clause;
@@ -8,7 +9,7 @@ use App\Models\User;
 use App\ValueObjects\AnalysisResult;
 use App\ValueObjects\ClauseItem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Http;
+use Laravel\Ai\Prompts\AgentPrompt;
 use Tests\TestCase;
 
 class AnalyzeContractJobTest extends TestCase
@@ -30,34 +31,33 @@ class AnalyzeContractJobTest extends TestCase
         ]);
     }
 
+    private function fakeStructuredResponse(array $overrides = []): array
+    {
+        return array_merge([
+            'resume_global' => 'Ce bail est globalement équilibré.',
+            'score_risque_global' => 45,
+            'clauses' => [],
+        ], $overrides);
+    }
+
     public function test_successful_extraction_with_risk_levels(): void
     {
-        Http::fake([
-            config('ai.endpoint') => Http::response([
-                'choices' => [
+        ContractAnalyzer::fake([
+            $this->fakeStructuredResponse([
+                'clauses' => [
                     [
-                        'message' => [
-                            'content' => json_encode([
-                                'duree' => '12 mois',
-                                'preavis' => '3 mois',
-                                'penalites' => '10% du montant total',
-                                'conditions_resiliation' => 'Résiliation possible après 6 mois avec un préavis de 2 mois',
-                                'clauses' => [
-                                    [
-                                        'type' => 'durée',
-                                        'contenu' => 'Le contrat est conclu pour une durée de 12 mois.',
-                                        'risk_level' => 'low',
-                                        'explanation' => 'La durée est standard pour ce type de contrat.',
-                                    ],
-                                    [
-                                        'type' => 'préavis',
-                                        'contenu' => 'Le préavis de résiliation est de 3 mois.',
-                                        'risk_level' => 'medium',
-                                        'explanation' => 'Un préavis de 3 mois est relativement long, vérifiez si c\'est adapté à votre situation.',
-                                    ],
-                                ],
-                            ]),
-                        ],
+                        'type_clause' => 'durée',
+                        'contenu_original' => 'Le contrat est conclu pour une durée de 12 mois.',
+                        'explication' => 'La durée est standard pour ce type de contrat.',
+                        'niveau_risque' => 'faible',
+                        'recommandation' => 'Aucune action nécessaire.',
+                    ],
+                    [
+                        'type_clause' => 'préavis',
+                        'contenu_original' => 'Le préavis de résiliation est de 3 mois.',
+                        'explication' => 'Un préavis de 3 mois est relativement long.',
+                        'niveau_risque' => 'moyen',
+                        'recommandation' => 'Vérifiez si ce préavis est adapté à votre situation.',
                     ],
                 ],
             ]),
@@ -69,68 +69,76 @@ class AnalyzeContractJobTest extends TestCase
 
         $analysis->refresh();
 
-        $this->assertEquals('done', $analysis->status);
+        $this->assertEquals('completed', $analysis->status);
         $this->assertNotNull($analysis->results);
         $this->assertInstanceOf(AnalysisResult::class, $analysis->results);
-        $this->assertEquals('12 mois', $analysis->results->duree);
+        $this->assertEquals('Ce bail est globalement équilibré.', $analysis->results->resume_global);
+        $this->assertEquals(45, $analysis->results->score_risque_global);
         $this->assertCount(2, $analysis->results->clauses);
 
         $this->assertInstanceOf(ClauseItem::class, $analysis->results->clauses[0]);
-        $this->assertEquals('durée', $analysis->results->clauses[0]->type);
-        $this->assertEquals('low', $analysis->results->clauses[0]->risk_level);
-        $this->assertNotNull($analysis->results->clauses[0]->explanation);
+        $this->assertEquals('durée', $analysis->results->clauses[0]->type_clause);
+        $this->assertEquals('faible', $analysis->results->clauses[0]->niveau_risque);
+        $this->assertNotNull($analysis->results->clauses[0]->explication);
+        $this->assertNotNull($analysis->results->clauses[0]->recommandation);
 
-        $this->assertEquals('préavis', $analysis->results->clauses[1]->type);
-        $this->assertEquals('medium', $analysis->results->clauses[1]->risk_level);
-        $this->assertNotNull($analysis->results->clauses[1]->explanation);
+        $this->assertEquals('préavis', $analysis->results->clauses[1]->type_clause);
+        $this->assertEquals('moyen', $analysis->results->clauses[1]->niveau_risque);
+        $this->assertNotNull($analysis->results->clauses[1]->explication);
 
         $this->assertDatabaseCount('clauses', 2);
         $this->assertDatabaseHas('clauses', [
             'analysis_id' => $analysis->id,
-            'type' => 'durée',
-            'risk_level' => 'low',
+            'type_clause' => 'durée',
+            'niveau_risque' => 'faible',
         ]);
         $this->assertDatabaseHas('clauses', [
             'analysis_id' => $analysis->id,
-            'type' => 'préavis',
-            'risk_level' => 'medium',
+            'type_clause' => 'préavis',
+            'niveau_risque' => 'moyen',
         ]);
+    }
+
+    public function test_contract_text_is_sent_to_agent(): void
+    {
+        ContractAnalyzer::fake([
+            $this->fakeStructuredResponse(),
+        ]);
+
+        $analysis = $this->fakeAnalysis();
+        $job = new AnalyzeContractJob($analysis);
+        $job->handle();
+
+        ContractAnalyzer::assertPrompted(function (AgentPrompt $prompt) {
+            return $prompt->contains('Bail de location') && $prompt->contains('Préavis : 3 mois');
+        });
     }
 
     public function test_multiple_risk_levels_are_parsed(): void
     {
-        Http::fake([
-            config('ai.endpoint') => Http::response([
-                'choices' => [
+        ContractAnalyzer::fake([
+            $this->fakeStructuredResponse([
+                'clauses' => [
                     [
-                        'message' => [
-                            'content' => json_encode([
-                                'duree' => '12 mois',
-                                'preavis' => '1 mois',
-                                'penalites' => 'Aucune',
-                                'conditions_resiliation' => 'Préavis de 1 mois',
-                                'clauses' => [
-                                    [
-                                        'type' => 'durée',
-                                        'contenu' => 'Durée déterminée de 12 mois.',
-                                        'risk_level' => 'low',
-                                        'explanation' => 'Clause standard.',
-                                    ],
-                                    [
-                                        'type' => 'indexation',
-                                        'contenu' => 'Indexation sur l\'indice INSEE.',
-                                        'risk_level' => 'medium',
-                                        'explanation' => 'Vérifiez le plafonnement.',
-                                    ],
-                                    [
-                                        'type' => 'résiliation abusive',
-                                        'contenu' => 'Le bailleur peut résilier sans motif.',
-                                        'risk_level' => 'high',
-                                        'explanation' => 'Cette clause est abusive car elle ne respecte pas l\'équilibre contractuel.',
-                                    ],
-                                ],
-                            ]),
-                        ],
+                        'type_clause' => 'durée',
+                        'contenu_original' => 'Durée déterminée de 12 mois.',
+                        'explication' => 'Clause standard.',
+                        'niveau_risque' => 'faible',
+                        'recommandation' => 'Aucune action nécessaire.',
+                    ],
+                    [
+                        'type_clause' => 'indexation',
+                        'contenu_original' => 'Indexation sur l\'indice INSEE.',
+                        'explication' => 'Vérifiez le plafonnement.',
+                        'niveau_risque' => 'moyen',
+                        'recommandation' => 'Vérifier le plafonnement légal.',
+                    ],
+                    [
+                        'type_clause' => 'résiliation abusive',
+                        'contenu_original' => 'Le bailleur peut résilier sans motif.',
+                        'explication' => 'Cette clause est abusive car elle ne respecte pas l\'équilibre contractuel.',
+                        'niveau_risque' => 'élevé',
+                        'recommandation' => 'Demander le retrait de cette clause.',
                     ],
                 ],
             ]),
@@ -142,43 +150,34 @@ class AnalyzeContractJobTest extends TestCase
 
         $analysis->refresh();
 
-        $this->assertEquals('done', $analysis->status);
+        $this->assertEquals('completed', $analysis->status);
         $this->assertCount(3, $analysis->results->clauses);
-        $this->assertEquals('low', $analysis->results->clauses[0]->risk_level);
-        $this->assertEquals('medium', $analysis->results->clauses[1]->risk_level);
-        $this->assertEquals('high', $analysis->results->clauses[2]->risk_level);
+        $this->assertEquals('faible', $analysis->results->clauses[0]->niveau_risque);
+        $this->assertEquals('moyen', $analysis->results->clauses[1]->niveau_risque);
+        $this->assertEquals('élevé', $analysis->results->clauses[2]->niveau_risque);
 
         $this->assertDatabaseCount('clauses', 3);
-        $this->assertDatabaseHas('clauses', ['analysis_id' => $analysis->id, 'risk_level' => 'low']);
-        $this->assertDatabaseHas('clauses', ['analysis_id' => $analysis->id, 'risk_level' => 'medium']);
-        $this->assertDatabaseHas('clauses', ['analysis_id' => $analysis->id, 'risk_level' => 'high']);
+        $this->assertDatabaseHas('clauses', ['analysis_id' => $analysis->id, 'niveau_risque' => 'faible']);
+        $this->assertDatabaseHas('clauses', ['analysis_id' => $analysis->id, 'niveau_risque' => 'moyen']);
+        $this->assertDatabaseHas('clauses', ['analysis_id' => $analysis->id, 'niveau_risque' => 'élevé']);
     }
 
-    public function test_job_fails_when_risk_level_missing_on_clause(): void
+    public function test_job_fails_when_required_field_missing_on_clause(): void
     {
-        Http::fake([
-            config('ai.endpoint') => Http::response([
-                'choices' => [
+        ContractAnalyzer::fake([
+            [
+                'resume_global' => 'Résumé.',
+                'score_risque_global' => 50,
+                'clauses' => [
                     [
-                        'message' => [
-                            'content' => json_encode([
-                                'duree' => '12 mois',
-                                'preavis' => '3 mois',
-                                'penalites' => '10%',
-                                'conditions_resiliation' => 'Préavis de 3 mois',
-                                'clauses' => [
-                                    [
-                                        'type' => 'durée',
-                                        'contenu' => 'Durée de 12 mois.',
-                                        // risk_level manquant
-                                        'explanation' => 'Clause standard.',
-                                    ],
-                                ],
-                            ]),
-                        ],
+                        'type_clause' => 'durée',
+                        'contenu_original' => 'Durée de 12 mois.',
+                        // niveau_risque manquant
+                        'explication' => 'Clause standard.',
+                        'recommandation' => 'Aucune action.',
                     ],
                 ],
-            ]),
+            ],
         ]);
 
         $analysis = $this->fakeAnalysis();
@@ -193,22 +192,8 @@ class AnalyzeContractJobTest extends TestCase
 
     public function test_job_sets_processing_at_start(): void
     {
-        Http::fake([
-            config('ai.endpoint') => Http::response([
-                'choices' => [
-                    [
-                        'message' => [
-                            'content' => json_encode([
-                                'duree' => '12 mois',
-                                'preavis' => '3 mois',
-                                'penalites' => 'Aucune',
-                                'conditions_resiliation' => 'Préavis de 3 mois',
-                                'clauses' => [],
-                            ]),
-                        ],
-                    ],
-                ],
-            ]),
+        ContractAnalyzer::fake([
+            $this->fakeStructuredResponse(),
         ]);
 
         $analysis = $this->fakeAnalysis();
@@ -220,67 +205,18 @@ class AnalyzeContractJobTest extends TestCase
 
         $this->assertDatabaseHas('analyses', [
             'id' => $analysis->id,
-            'status' => 'done',
+            'status' => 'completed',
         ]);
     }
 
-    public function test_job_sets_status_failed_on_http_error(): void
+    public function test_job_sets_status_failed_on_invalid_response(): void
     {
-        Http::fake([
-            config('ai.endpoint') => Http::response(null, 500),
-        ]);
-
-        $analysis = $this->fakeAnalysis();
-        $job = new AnalyzeContractJob($analysis);
-        $job->handle();
-
-        $analysis->refresh();
-
-        $this->assertEquals('failed', $analysis->status);
-        $this->assertNull($analysis->results);
-    }
-
-    public function test_job_sets_status_failed_on_invalid_json_response(): void
-    {
-        Http::fake([
-            config('ai.endpoint') => Http::response([
-                'choices' => [
-                    [
-                        'message' => [
-                            'content' => 'Ceci n\'est pas du JSON valide',
-                        ],
-                    ],
-                ],
-            ]),
-        ]);
-
-        $analysis = $this->fakeAnalysis();
-        $job = new AnalyzeContractJob($analysis);
-        $job->handle();
-
-        $analysis->refresh();
-
-        $this->assertEquals('failed', $analysis->status);
-        $this->assertNull($analysis->results);
-    }
-
-    public function test_job_sets_status_failed_on_missing_required_fields(): void
-    {
-        Http::fake([
-            config('ai.endpoint') => Http::response([
-                'choices' => [
-                    [
-                        'message' => [
-                            'content' => json_encode([
-                                'duree' => '12 mois',
-                                'preavis' => '3 mois',
-                                'penalites' => 'Aucune',
-                                'conditions_resiliation' => 'Préavis de 3 mois',
-                            ]),
-                        ],
-                    ],
-                ],
-            ]),
+        ContractAnalyzer::fake([
+            [
+                'resume_global' => 'Résumé incomplet.',
+                // score_risque_global manquant
+                'clauses' => [],
+            ],
         ]);
 
         $analysis = $this->fakeAnalysis();
@@ -295,32 +231,22 @@ class AnalyzeContractJobTest extends TestCase
 
     public function test_clauses_are_persisted_with_correct_values(): void
     {
-        Http::fake([
-            config('ai.endpoint') => Http::response([
-                'choices' => [
+        ContractAnalyzer::fake([
+            $this->fakeStructuredResponse([
+                'clauses' => [
                     [
-                        'message' => [
-                            'content' => json_encode([
-                                'duree' => '24 mois',
-                                'preavis' => '1 mois',
-                                'penalites' => '5%',
-                                'conditions_resiliation' => 'Préavis de 1 mois',
-                                'clauses' => [
-                                    [
-                                        'type' => 'durée',
-                                        'contenu' => 'Durée de 24 mois.',
-                                        'risk_level' => 'low',
-                                        'explanation' => 'Classe standard.',
-                                    ],
-                                    [
-                                        'type' => 'résiliation',
-                                        'contenu' => 'Résiliation unilatérale possible.',
-                                        'risk_level' => 'high',
-                                        'explanation' => 'Clause déséquilibrée.',
-                                    ],
-                                ],
-                            ]),
-                        ],
+                        'type_clause' => 'durée',
+                        'contenu_original' => 'Durée de 24 mois.',
+                        'explication' => 'Clause standard.',
+                        'niveau_risque' => 'faible',
+                        'recommandation' => 'Aucune action nécessaire.',
+                    ],
+                    [
+                        'type_clause' => 'résiliation',
+                        'contenu_original' => 'Résiliation unilatérale possible.',
+                        'explication' => 'Clause déséquilibrée.',
+                        'niveau_risque' => 'élevé',
+                        'recommandation' => 'Négocier un préavis de résiliation.',
                     ],
                 ],
             ]),
@@ -334,19 +260,32 @@ class AnalyzeContractJobTest extends TestCase
 
         $this->assertDatabaseCount('clauses', 2);
         $clause = Clause::where('analysis_id', $analysis->id)
-            ->where('type', 'durée')
+            ->where('type_clause', 'durée')
             ->first();
 
         $this->assertNotNull($clause);
-        $this->assertEquals('Durée de 24 mois.', $clause->content);
-        $this->assertEquals('low', $clause->risk_level);
-        $this->assertNotNull($clause->explanation);
+        $this->assertEquals('Durée de 24 mois.', $clause->contenu_original);
+        $this->assertEquals('faible', $clause->niveau_risque);
+        $this->assertNotNull($clause->explication);
+        $this->assertNotNull($clause->recommandation);
     }
 
     public function test_no_clauses_persisted_when_analysis_fails(): void
     {
-        Http::fake([
-            config('ai.endpoint') => Http::response(null, 500),
+        ContractAnalyzer::fake([
+            [
+                'resume_global' => 'Résumé.',
+                'score_risque_global' => 50,
+                'clauses' => [
+                    [
+                        'type_clause' => 'durée',
+                        'contenu_original' => 'Durée de 12 mois.',
+                        'explication' => 'Clause standard.',
+                        'niveau_risque' => 'faible',
+                        // recommandation manquante
+                    ],
+                ],
+            ],
         ]);
 
         $analysis = $this->fakeAnalysis();
@@ -359,24 +298,10 @@ class AnalyzeContractJobTest extends TestCase
         $this->assertDatabaseCount('clauses', 0);
     }
 
-    public function test_job_sets_status_done_with_empty_clauses_array(): void
+    public function test_job_sets_status_completed_with_empty_clauses_array(): void
     {
-        Http::fake([
-            config('ai.endpoint') => Http::response([
-                'choices' => [
-                    [
-                        'message' => [
-                            'content' => json_encode([
-                                'duree' => '12 mois',
-                                'preavis' => '3 mois',
-                                'penalites' => 'Aucune',
-                                'conditions_resiliation' => 'Préavis de 3 mois',
-                                'clauses' => [],
-                            ]),
-                        ],
-                    ],
-                ],
-            ]),
+        ContractAnalyzer::fake([
+            $this->fakeStructuredResponse(),
         ]);
 
         $analysis = $this->fakeAnalysis();
@@ -385,7 +310,7 @@ class AnalyzeContractJobTest extends TestCase
 
         $analysis->refresh();
 
-        $this->assertEquals('done', $analysis->status);
+        $this->assertEquals('completed', $analysis->status);
         $this->assertNotNull($analysis->results);
         $this->assertCount(0, $analysis->results->clauses);
         $this->assertDatabaseCount('clauses', 0);
@@ -412,5 +337,6 @@ class AnalyzeContractJobTest extends TestCase
 
         $this->assertEquals('failed', $analysis->status);
         $this->assertNull($analysis->results);
+        ContractAnalyzer::assertNeverPrompted();
     }
 }

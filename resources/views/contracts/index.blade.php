@@ -57,7 +57,7 @@
                                 <td class="px-6 py-4">
                                     @if ($contract->analyses->contains(fn ($analysis) => in_array($analysis->status, ['pending', 'processing'])))
                                         <span class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700">Analyse en cours</span>
-                                    @elseif ($contract->analyses->contains(fn ($analysis) => $analysis->status === 'done'))
+                                    @elseif ($contract->analyses->contains(fn ($analysis) => $analysis->status === 'completed'))
                                         <span class="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">Analysé</span>
                                     @elseif ($contract->analyses->isNotEmpty())
                                         <span class="inline-flex items-center rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">Échec</span>

@@ -1,8 +1,7 @@
 <?php
 
-namespace App\Http\Controllers\Web;
+namespace App\Http\Controllers;
 
-use App\Http\Controllers\Controller;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -17,11 +16,11 @@ class DashboardController extends Controller
                 ->whereIn('status', ['pending', 'processing'])
                 ->count(),
             'analyses_done' => $user->analyses()
-                ->where('status', 'done')
+                ->where('status', 'completed')
                 ->count(),
             'risks_high' => $user->analyses()
-                ->where('status', 'done')
-                ->withCount(['clauses as high_risks' => fn ($query) => $query->where('risk_level', 'high')])
+                ->where('status', 'completed')
+                ->withCount(['clauses as high_risks' => fn ($query) => $query->where('niveau_risque', 'élevé')])
                 ->get()
                 ->sum('high_risks'),
         ];
